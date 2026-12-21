@@ -30,7 +30,7 @@ internal sealed class TcmbClient(HttpClient http)
 }
 
 /// <summary>
-/// Keeps the last week of TCMB bulletins stored. Safe to run on several instances at once: a
+/// Keeps the TCMB bulletins that dates in the last week need stored. Safe to run on several instances at once: a
 /// bulletin already stored is skipped, and a concurrent insert of the same one is ignored.
 /// </summary>
 internal sealed partial class ExchangeRateSync(
@@ -44,7 +44,11 @@ internal sealed partial class ExchangeRateSync(
     /// <summary>TCMB publishes at 15:30 Turkish time; allow a few minutes.</summary>
     private static readonly TimeSpan PublishedAfter = new(15, 40, 0);
 
-    private const int DaysToKeepComplete = 7;
+    /// <summary>
+    /// Any date in the last week must find its bulletin. When that date is a Sunday, the bulletin
+    /// is the Friday two days before it, so the window reaches two days past the week.
+    /// </summary>
+    private const int DaysToKeepComplete = 7 + 2;
 
     /// <returns>How many bulletins were stored.</returns>
     public async Task<int> SyncAsync(CancellationToken cancellationToken)
@@ -64,8 +68,6 @@ internal sealed partial class ExchangeRateSync(
             .ToListAsync(cancellationToken);
 
         var added = 0;
-        // Inclusive: a full week back, so last Friday's bulletin is there even on Friday and Saturday
-        // (a Sunday document asks for the Friday before it).
         for (var day = today; day >= from; day = day.AddDays(-1))
         {
             var publishedYet = day < today || turkeyNow.TimeOfDay >= PublishedAfter;
